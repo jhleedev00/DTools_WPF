@@ -4,7 +4,7 @@ using System.Text;
 
 namespace DTools_WPF.Communication
 {
-    internal class TcpCommunication : ICommunication
-    {
-    }
+    //internal class TcpCommunication : ICommunication
+    //{
+    //}
 }
