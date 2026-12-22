@@ -1,16 +1,15 @@
 using System;
-using System.Collections.Generic;
-using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace DTools_WPF.Communication
 {
-
-    internal interface ICommunication
+    internal interface ICommunication : IDisposable
     {
-        //현재 연결 여부
+        // 현재 연결 여부
         bool IsConnected { get; }
 
-        event Action<bool>? ConnectionChange;
+        event Action<bool>? ConnectionChanged;
         event Action<byte[]>? DataReceived;
         event Action<string>? ErrorOccurred;
 

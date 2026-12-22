@@ -35,6 +35,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
+
         <!-- 상단 연결 설정 영역 (Serial / UDP / TCP) -->
         <Grid Grid.Row="0" Margin="0,0,0,6">
             <Grid.ColumnDefinitions>
@@ -42,13 +43,14 @@
                 <ColumnDefinition Width="1.15*"/>
                 <ColumnDefinition Width="1.15*"/>
             </Grid.ColumnDefinitions>
-            
+
             <!-- 1-1 Serial 그룹박스 -->
             <GroupBox Grid.Column="0" Margin="0,0,4,0" Padding="6">
                 <GroupBox.Header>
-                    <RadioButton Content="Serial" GroupName="CommMode" IsChecked="True"/>
+                    <RadioButton Content="Serial" GroupName="CommMode" FontWeight="SemiBold"
+                                 IsChecked="{Binding IsSerialMode}"/>
                 </GroupBox.Header>
-                <Grid>
+                <Grid IsEnabled="{Binding IsSerialMode}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -56,34 +58,36 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="70"/>
+                        <ColumnDefinition Width="75"/>
                     </Grid.ColumnDefinitions>
-                    
-                    <!-- 포트 선택 + 상태 LED + Open 버튼-->
+
+                    <!-- 포트 선택 + 상태 LED + Open 버튼 -->
                     <ComboBox Grid.Row="0" Grid.Column="0" Margin="0,0,6,4"
                               ItemsSource="{Binding AvailablePorts}"
-                              SelectedItem="{Binding SelectedPort}"/>
+                              SelectedItem="{Binding SelectedPort}"
+                              DropDownOpened="cmbSerialPort_DropDownOpened"/>
                     <Border Grid.Row="0" Grid.Column="1" Width="16" Height="16" Margin="0,0,6,4"
-                            Background="Red" BorderBrush="Gray" BorderThickness="1"/>
-                    <Button Grid.Row="0" Grid.Column="2" Content="Open" Margin="0,0,0,4"/>
+                            Background="{Binding SerialLedBrush}" BorderBrush="Gray" BorderThickness="1"/>
+                    <Button Grid.Row="0" Grid.Column="2" Margin="0,0,0,4"
+                            Content="{Binding SerialOpenButtonText}"
+                            Command="{Binding ToggleSerialCommand}"/>
 
                     <!-- 보드레이트 선택 + Settings 버튼 -->
-                    <ComboBox Grid.Row="1" Grid.Column="0" SelectedIndex="0" Margin="0,0,6,0">
-                        <ComboBoxItem Content="9600"/>
-                        <ComboBoxItem Content="19200"/>
-                        <ComboBoxItem Content="38400"/>
-                        <ComboBoxItem Content="57600"/>
-                        <ComboBoxItem Content="115200"/>
-                    </ComboBox>
-                    <Button Grid.Row="1" Grid.Column="2" Content="Settings"/>
+                    <ComboBox Grid.Row="1" Grid.Column="0" Margin="0,0,6,0"
+                              ItemsSource="{Binding BaudRates}"
+                              SelectedItem="{Binding SelectedBaudRate}"/>
+                    <Button Grid.Row="1" Grid.Column="2" Content="Settings"
+                            Command="{Binding OpenSerialSettingsCommand}"/>
                 </Grid>
             </GroupBox>
+
             <!-- 1-2. UDP 그룹박스 -->
             <GroupBox Grid.Column="1" Margin="2,0,2,0" Padding="6">
                 <GroupBox.Header>
-                    <RadioButton Content="UDP" GroupName="CommMode" FontWeight="SemiBold"/>
+                    <RadioButton Content="UDP" GroupName="CommMode" FontWeight="SemiBold"
+                                 IsChecked="{Binding IsUdpMode}"/>
                 </GroupBox.Header>
-                <Grid>
+                <Grid IsEnabled="{Binding IsUdpMode}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -95,27 +99,33 @@
                     </Grid.ColumnDefinitions>
 
                     <!-- IP 주소 + 상태 LED + Connect 버튼 -->
-                    <local:IpAddressBox Grid.Row="0" Grid.Column="0" Margin="0,0,6,4"/>
+                    <local:IpAddressBox Grid.Row="0" Grid.Column="0" Margin="0,0,6,4"
+                                        Text="{Binding UdpRemoteIp, Mode=TwoWay}"/>
                     <Border Grid.Row="0" Grid.Column="1" Width="16" Height="16" Margin="0,0,6,4"
-                    Background="Red" BorderBrush="Gray" BorderThickness="1"/>
-                    <Button Grid.Row="0" Grid.Column="2" Content="Connect" Margin="0,0,0,4"/>
+                            Background="{Binding UdpLedBrush}" BorderBrush="Gray" BorderThickness="1"/>
+                    <Button Grid.Row="0" Grid.Column="2" Margin="0,0,0,4"
+                            Content="{Binding UdpConnectButtonText}"
+                            Command="{Binding ToggleUdpCommand}"/>
 
                     <!-- TX / RX 포트 -->
                     <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal">
                         <TextBlock Text="TX" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <TextBox Text="20000" Width="52" Margin="0,0,10,0"/>
+                        <TextBox Text="{Binding UdpTxPort, UpdateSourceTrigger=PropertyChanged}" Width="52" Margin="0,0,10,0"/>
                         <TextBlock Text="RX" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <TextBox Text="20000" Width="52"/>
+                        <TextBox Text="{Binding UdpRxPort, UpdateSourceTrigger=PropertyChanged}" Width="52"/>
                     </StackPanel>
                 </Grid>
             </GroupBox>
+
             <!-- 1-3. TCP 그룹박스 -->
             <GroupBox Grid.Column="2" Margin="4,0,0,0" Padding="6">
                 <GroupBox.Header>
-                    <RadioButton Content="TCP" GroupName="CommMode" FontWeight="SemiBold"/>
+                    <RadioButton Content="TCP" GroupName="CommMode" FontWeight="SemiBold"
+                                 IsChecked="{Binding IsTcpMode}"/>
                 </GroupBox.Header>
-                <Grid>
+                <Grid IsEnabled="{Binding IsTcpMode}">
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
@@ -126,20 +136,32 @@
                     </Grid.ColumnDefinitions>
 
                     <!-- IP 주소 + 상태 LED + Connect 버튼 -->
-                    <local:IpAddressBox Grid.Row="0" Grid.Column="0" Margin="0,0,6,4"/>
+                    <local:IpAddressBox Grid.Row="0" Grid.Column="0" Margin="0,0,6,4"
+                                        Text="{Binding TcpRemoteIp, Mode=TwoWay}"/>
                     <Border Grid.Row="0" Grid.Column="1" Width="16" Height="16" Margin="0,0,6,4"
-                    Background="Red" BorderBrush="Gray" BorderThickness="1"/>
-                    <Button Grid.Row="0" Grid.Column="2" Content="Connect" Margin="0,0,0,4"/>
+                            Background="{Binding TcpLedBrush}" BorderBrush="Gray" BorderThickness="1"/>
+                    <Button Grid.Row="0" Grid.Column="2" Margin="0,0,0,4"
+                            Content="{Binding TcpConnectButtonText}"
+                            Command="{Binding ToggleTcpConnectCommand}"/>
 
                     <!-- Port + Listen 버튼 -->
-                    <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal">
+                    <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,4">
                         <TextBlock Text="Port" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox Text="20000" Width="60"/>
+                        <TextBox Text="{Binding TcpPort, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
                     </StackPanel>
-                    <Button Grid.Row="1" Grid.Column="2" Content="Listen"/>
+                    <Button Grid.Row="1" Grid.Column="2" Margin="0,0,0,4"
+                            Content="{Binding TcpListenButtonText}"
+                            Command="{Binding ToggleTcpListenCommand}"/>
+
+                    <!-- Modbus TCP Settings 버튼 -->
+                    <Button Grid.Row="2" Grid.Column="2"
+                            Content="Settings"
+                            Command="{Binding OpenModbusSettingsCommand}"/>
                 </Grid>
             </GroupBox>
         </Grid>
+
+        <!-- 중단 전송 영역 (Send) -->
         <GroupBox Grid.Row="1" Header="Send" Margin="0,0,0,6" Padding="6">
             <Grid>
                 <Grid.RowDefinitions>
@@ -154,14 +176,17 @@
 
                 <!-- Row 0: 상단 옵션 + Clear 버튼 -->
                 <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,4">
-                    <!-- Ascii, Auto Send, Received, Every(sec), 숫자 입력칸 -->
-                    <CheckBox x:Name="ChkTxAscii" Content="Ascii"/>
-                    <CheckBox x:Name="ChkAutoSend" Content="Auto Send"/>
-                    <RadioButton x:Name="RdoReceived" Content="Received" GroupName="AutoSendMode" IsChecked="True" IsEnabled="False"/>
-                    <RadioButton x:Name="RdoEverySec" Content="Every(sec)" GroupName="AutoSendMode" IsEnabled="False"/>
+                    <CheckBox Content="Ascii" IsChecked="{Binding IsTxAscii}"/>
+                    <CheckBox Content="Auto Send" IsChecked="{Binding IsAutoSend}"/>
+                    <RadioButton Content="Received" GroupName="AutoSendMode"
+                                 IsChecked="{Binding IsAutoSendReceived}"
+                                 IsEnabled="{Binding IsAutoSend}"/>
+                    <RadioButton Content="Every(sec)" GroupName="AutoSendMode"
+                                 IsChecked="{Binding IsAutoSendEverySec}"
+                                 IsEnabled="{Binding IsAutoSend}"/>
 
                     <!-- 숫자 업다운 박스 -->
-                    <Grid Width="55" Height="22" IsEnabled="False">
+                    <Grid Width="55" Height="22" IsEnabled="{Binding IsAutoSendIntervalEnabled}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="16"/>
@@ -171,27 +196,36 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <TextBox x:Name="TxtInterval" Grid.RowSpan="2" Grid.Column="0" Text="1"/>
-                        <RepeatButton Grid.Row="0" Grid.Column="1" Content="▲" FontSize="7" Padding="0"/>
-                        <RepeatButton Grid.Row="1" Grid.Column="1" Content="▼" FontSize="7" Padding="0"/>
+                        <TextBox Grid.RowSpan="2" Grid.Column="0"
+                                 Text="{Binding AutoSendInterval, UpdateSourceTrigger=PropertyChanged}"/>
+                        <RepeatButton Grid.Row="0" Grid.Column="1" Content="▲" FontSize="7" Padding="0"
+                                      Command="{Binding AdjustNumberCommand}" CommandParameter="AutoSendInterval:1"/>
+                        <RepeatButton Grid.Row="1" Grid.Column="1" Content="▼" FontSize="7" Padding="0"
+                                      Command="{Binding AdjustNumberCommand}" CommandParameter="AutoSendInterval:-1"/>
                     </Grid>
                 </StackPanel>
-                <Button x:Name="BtnTxClear" Grid.Row="0" Grid.Column="1" Content="Clear" Width="75" Margin="0,0,0,4"/>
+                <Button Grid.Row="0" Grid.Column="1" Content="Clear" Width="75" Margin="0,0,0,4"
+                        Command="{Binding ClearSendCommand}"/>
 
-                <!-- Row 1: 전송할 데이터 입력 칸 (가로 전체 차지) -->
-                <TextBox x:Name="TxtSend" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
-                     Height="55" Margin="0,0,0,4"
-                     AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"/>
+                <!-- Row 1: 전송할 데이터 입력 칸 -->
+                <TextBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                         Height="55" Margin="0,0,0,4"
+                         AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                         Text="{Binding SendText, UpdateSourceTrigger=PropertyChanged}"/>
 
                 <!-- Row 2: 하단 옵션 + Send 버튼 -->
                 <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal">
-                    <!-- Add to Data, CR/LF(0x0D0A) -->
                     <TextBlock Text="Add to Data" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <CheckBox x:Name="ChkCrLf" Content="CR/LF(0x0D0A)" IsEnabled="False"/>
+                    <CheckBox Content="CR/LF(0x0D0A)"
+                              IsChecked="{Binding IsCrLf}"
+                              IsEnabled="{Binding IsTxAscii}"/>
                 </StackPanel>
-                <Button x:Name="BtnSend" Grid.Row="2" Grid.Column="1" Content="Send" Width="75"/>
+                <Button Grid.Row="2" Grid.Column="1" Content="Send" Width="75"
+                        Command="{Binding SendCommand}"/>
             </Grid>
         </GroupBox>
+
+        <!-- 하단 로그 영역 (Data Communication) -->
         <GroupBox Grid.Row="2" Header="Data Communication" Margin="0,0,0,6" Padding="6">
             <Grid>
                 <Grid.RowDefinitions>
@@ -211,8 +245,8 @@
 
                         <!-- 1열: Header length -->
                         <StackPanel Grid.Column="0" Orientation="Horizontal">
-                            <CheckBox x:Name="ChkHeaderLength" Content="Header length"/>
-                            <Grid Width="55" Height="22" IsEnabled="False">
+                            <CheckBox Content="Header length" IsChecked="{Binding IsHeaderLengthEnabled}"/>
+                            <Grid Width="55" Height="22" IsEnabled="{Binding IsHeaderLengthEnabled}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="16"/>
@@ -221,16 +255,19 @@
                                     <RowDefinition Height="*"/>
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
-                                <TextBox x:Name="TxtHeaderLength" Grid.RowSpan="2" Grid.Column="0" Text="11"/>
-                                <RepeatButton Grid.Row="0" Grid.Column="1" Content="▲" FontSize="7" Padding="0"/>
-                                <RepeatButton Grid.Row="1" Grid.Column="1" Content="▼" FontSize="7" Padding="0"/>
+                                <TextBox Grid.RowSpan="2" Grid.Column="0"
+                                         Text="{Binding HeaderLength, UpdateSourceTrigger=PropertyChanged}"/>
+                                <RepeatButton Grid.Row="0" Grid.Column="1" Content="▲" FontSize="7" Padding="0"
+                                              Command="{Binding AdjustNumberCommand}" CommandParameter="HeaderLength:1"/>
+                                <RepeatButton Grid.Row="1" Grid.Column="1" Content="▼" FontSize="7" Padding="0"
+                                              Command="{Binding AdjustNumberCommand}" CommandParameter="HeaderLength:-1"/>
                             </Grid>
                         </StackPanel>
 
                         <!-- 2열: Division length -->
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <CheckBox x:Name="ChkDivisionLength" Content="Division length"/>
-                            <Grid Width="55" Height="22" IsEnabled="False">
+                            <CheckBox Content="Division length" IsChecked="{Binding IsDivisionLengthEnabled}"/>
+                            <Grid Width="55" Height="22" IsEnabled="{Binding IsDivisionLengthEnabled}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="16"/>
@@ -239,18 +276,22 @@
                                     <RowDefinition Height="*"/>
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
-                                <TextBox x:Name="TxtDivisionLength" Grid.RowSpan="2" Grid.Column="0" Text="8"/>
-                                <RepeatButton Grid.Row="0" Grid.Column="1" Content="▲" FontSize="7" Padding="0"/>
-                                <RepeatButton Grid.Row="1" Grid.Column="1" Content="▼" FontSize="7" Padding="0"/>
+                                <TextBox Grid.RowSpan="2" Grid.Column="0"
+                                         Text="{Binding DivisionLength, UpdateSourceTrigger=PropertyChanged}"/>
+                                <RepeatButton Grid.Row="0" Grid.Column="1" Content="▲" FontSize="7" Padding="0"
+                                              Command="{Binding AdjustNumberCommand}" CommandParameter="DivisionLength:1"/>
+                                <RepeatButton Grid.Row="1" Grid.Column="1" Content="▼" FontSize="7" Padding="0"
+                                              Command="{Binding AdjustNumberCommand}" CommandParameter="DivisionLength:-1"/>
                             </Grid>
                         </StackPanel>
 
                         <!-- 3열: Max line length -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <CheckBox x:Name="ChkMaxLineLength" Content="Max line length"/>
-                            <TextBox x:Name="TxtMaxLineWidth" Text="8" Width="38"/>
+                            <CheckBox Content="Max line length" IsChecked="{Binding IsMaxLineLengthEnabled}"/>
+                            <TextBox Text="{Binding MaxLineWidth, UpdateSourceTrigger=PropertyChanged}"
+                                     Width="38" IsEnabled="{Binding IsMaxLineLengthEnabled}"/>
                             <TextBlock Text="X" VerticalAlignment="Center" Margin="6,0"/>
-                            <Grid Width="50" Height="22" IsEnabled="False">
+                            <Grid Width="50" Height="22" IsEnabled="{Binding IsMaxLineLengthEnabled}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="16"/>
@@ -259,22 +300,57 @@
                                     <RowDefinition Height="*"/>
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
-                                <TextBox x:Name="TxtMaxLineCount" Grid.RowSpan="2" Grid.Column="0" Text="3"/>
-                                <RepeatButton Grid.Row="0" Grid.Column="1" Content="▲" FontSize="7" Padding="0"/>
-                                <RepeatButton Grid.Row="1" Grid.Column="1" Content="▼" FontSize="7" Padding="0"/>
+                                <TextBox Grid.RowSpan="2" Grid.Column="0"
+                                         Text="{Binding MaxLineCount, UpdateSourceTrigger=PropertyChanged}"/>
+                                <RepeatButton Grid.Row="0" Grid.Column="1" Content="▲" FontSize="7" Padding="0"
+                                              Command="{Binding AdjustNumberCommand}" CommandParameter="MaxLineCount:1"/>
+                                <RepeatButton Grid.Row="1" Grid.Column="1" Content="▼" FontSize="7" Padding="0"
+                                              Command="{Binding AdjustNumberCommand}" CommandParameter="MaxLineCount:-1"/>
                             </Grid>
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- Row 1: TX/RX 상태 + 로그 옵션 -->
-                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,4">
+                <!-- Row 1: TX/RX LED 패널 + 로그 옵션 패널 -->
+                <Grid Grid.Row="1" Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
-                </StackPanel>
+                    <!-- 좌측: TX / RX 인디케이터 -->
+                    <Border Grid.Column="0" BorderBrush="#B0B0B0" BorderThickness="1" CornerRadius="2" Padding="6,3" Margin="0,0,4,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="TX" FontWeight="Bold" Foreground="#606060" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <Border Width="14" Height="14" Background="{Binding TxLedBrush}" BorderBrush="#707070" BorderThickness="1" Margin="0,0,8,0"/>
+                            <TextBlock Text="RX" FontWeight="Bold" Foreground="#606060" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <Border Width="14" Height="14" Background="{Binding RxLedBrush}" BorderBrush="#707070" BorderThickness="1"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 우측: 로그 제어 체크박스 + Clear 버튼 -->
+                    <Border Grid.Column="1" BorderBrush="#B0B0B0" BorderThickness="1" CornerRadius="2" Padding="8,2">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Clear" FontWeight="Bold" Width="62" Height="22"
+                                    Command="{Binding ClearLogCommand}"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox Content="Pause" IsChecked="{Binding IsPause}" Margin="0,0,14,0"/>
+                                <CheckBox Content="Ascii" IsChecked="{Binding IsLogAscii}" Margin="0,0,14,0"/>
+                                <CheckBox Content="Time Tag" IsChecked="{Binding IsTimeTag}" Margin="0,0,14,0"/>
+                                <CheckBox Content="TX/RX Tag" IsChecked="{Binding IsTxRxTag}" Margin="0,0,14,0"/>
+                                <CheckBox Content="Save Log" IsChecked="{Binding IsSaveLog}" Margin="0,0,10,0"/>
+                                <TextBlock Text="{Binding StatusMessage}" Foreground="Crimson" VerticalAlignment="Center"
+                                           Margin="4,0,6,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </Grid>
 
                 <!-- Row 2: 로그 출력 영역 -->
                 <Grid Grid.Row="2">
-                    <RichTextBox x:Name="RtbLog" IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Padding="4"/>
+                    <RichTextBox x:Name="rtbLog" IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Padding="2">
+                        <FlowDocument PagePadding="0"/>
+                    </RichTextBox>
                 </Grid>
             </Grid>
         </GroupBox>
