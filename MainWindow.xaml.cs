@@ -74,16 +74,14 @@ namespace DTools_WPF
                 : null;
         }
 
-        private (byte UnitId, int TimeoutMs)? ShowModbusSettingsDialog(byte unitId, int timeoutMs)
+        private void ShowModbusSettingsDialog(byte unitId, int timeoutMs)
         {
-            var dialog = new ModbusSettingsWindow(unitId, timeoutMs)
+            var dialog = new ModbusSettingsWindow()
             {
-                Owner = this
+                Owner = this,
+                DataContext = _viewModel // ModbusSettingsWindow 서브폼과 vm의 연결
             };
-
-            return dialog.ShowDialog() == true
-                ? (dialog.UnitId, dialog.TimeoutMs)
-                : null;
+            dialog.Show();
         }
 
         private void MainWindow_Closed(object? sender, EventArgs e)

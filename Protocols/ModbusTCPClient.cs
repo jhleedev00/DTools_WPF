@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.ComponentModel.Design;
 using System.Threading;
 using System.Threading.Tasks;
 using DTools_WPF.Communication;
@@ -81,16 +82,12 @@ namespace DTools_WPF.Protocols
             }
         }
 
-        public async Task<(byte[] Request, byte[] Response)> SendPduAsync(
-            byte unitId,
-            byte[] pdu,
-            Action<byte[]>? onSending = null,
-            CancellationToken ct = default)
+        public async Task<byte[]> SendPduAsync(byte unitId, byte[] pdu, Action<byte[]>? onSending = null, CancellationToken ct = default)
         {
             await _requestLock.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                ushort txId = (ushort)Interlocked.Increment(ref _txIdCounter);
+                ushort txId = (ushort)(++_txIdCounter); 
                 byte[] request = BuildFrame(txId, unitId, pdu);
 
                 var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -101,7 +98,7 @@ namespace DTools_WPF.Protocols
                     onSending?.Invoke(request);
                     await _tcp.SendAsync(request, ct).ConfigureAwait(false);
                     byte[] response = await tcs.Task.WaitAsync(Timeout, ct).ConfigureAwait(false);
-                    return (request, response);
+                    return response;
                 }
                 finally
                 {
@@ -113,5 +110,145 @@ namespace DTools_WPF.Protocols
                 _requestLock.Release();
             }
         }
+
+        public async Task<ushort[]> ReadHoldingRegistersAsync(byte unitId, ushort startAddress, ushort quantity, Action<byte[]>? onSending = null, CancellationToken ct = default)
+        {
+            byte[] pdu = new byte[5];
+            pdu[0] = 0x03; //FC03
+            pdu[1] = (byte)(startAddress >> 8);
+            pdu[2] = (byte)(startAddress & 0xFF);
+            pdu[3] = (byte)(quantity >> 8);
+            pdu[4] = (byte)(quantity & 0xFF);
+
+            byte[] response = await SendPduAsync(unitId, pdu, onSending, ct); //헤더 붙혀서 보내기
+
+            ushort[] registers = new ushort[quantity];
+            for (int i = 0; i < quantity; i++)
+            {
+                int idx = 9 + i * 2;
+                registers[i] = (ushort)((response[idx] << 8) | response[idx + 1]);
+            }
+            return registers;
+        }
+        public async Task WriteSingleHoldingRegisterAsync(byte unitId, ushort registerAddress, ushort value, Action<byte[]>? onSending = null, CancellationToken ct = default)
+        {
+            byte[] pdu = new byte[5];
+            pdu[0] = 0x06; //FC06  
+            pdu[1] = (byte)(registerAddress >> 8);
+            pdu[2] = (byte)(registerAddress & 0xFF);
+            pdu[3] = (byte)(value >> 8);
+            pdu[4] = (byte)(value & 0xFF);
+
+            byte[] response = await SendPduAsync(unitId, pdu, onSending, ct); //헤더 붙혀서 보내기
+        }
+        public async Task WriteMultipleHoldingRegistersAsync(byte unitId, ushort startAddress, ushort[] values, Action<byte[]>? onSending = null, CancellationToken ct = default)
+        {
+            byte byteCount = (byte)(values.Length * 2);
+            byte[] pdu = new byte[6 + byteCount];
+            pdu[0] = 0x10;                              // FC16
+            pdu[1] = (byte)(startAddress >> 8);
+            pdu[2] = (byte)(startAddress & 0xFF);
+            pdu[3] = (byte)(values.Length >> 8);
+            pdu[4] = (byte)(values.Length & 0xFF);
+            pdu[5] = byteCount;
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                int idx = 6 + i * 2;
+                pdu[idx] = (byte)(values[i] >> 8);
+                pdu[idx + 1] = (byte)(values[i] & 0xFF);
+            }
+
+            byte[] response = await SendPduAsync(unitId, pdu, onSending, ct); //헤더 붙혀서 보내기
+        }
+
+        public async Task<bool[]> ReadCoilsAsync(byte unitId, ushort startAdress, ushort quantity, Action<byte[]>? onSending = null, CancellationToken ct = default)
+        {
+            byte[] pdu = new byte[5];
+            pdu[0] = 0x01; //FC01
+            pdu[1] = (byte)(startAdress >> 8);
+            pdu[2] = (byte)(startAdress & 0xFF);
+            pdu[3] = (byte)(quantity >> 8);
+            pdu[4] = (byte)(quantity & 0xFF);
+
+            byte[] response = await SendPduAsync(unitId, pdu, onSending, ct);
+
+            bool[] coils = new bool[quantity];
+            for (int i = 0; i < quantity; i++)
+            {
+                coils[i] = (response[9 + (i / 8)] & (1 << (i % 8))) != 0;
+            }
+            return coils;
+        }
+        public async Task WriteSingleCoilsAsync(byte unitId, ushort coilAddress, bool value, Action<byte[]>? onSending = null, CancellationToken ct = default)
+        { 
+            byte[] pdu = new byte[5];
+            pdu[0] = 0x05;
+            pdu[1] = (byte)(coilAddress >> 8);
+            pdu[2] = (byte)(coilAddress & 0xFF);
+            pdu[3] = value ? (byte)0xFF : (byte)0x00;
+            pdu[4] = 0x00;
+
+            byte[] response = await SendPduAsync(unitId, pdu, onSending, ct);
+        }
+        public async Task WriteMultipleCoilsAsync(byte unitId, ushort startAddress, bool[] values, Action<byte[]>? onSending = null,CancellationToken ct = default)
+        {
+            byte byteCount = (byte)((values.Length + 7) / 8); 
+            byte[] pdu = new byte[6 + byteCount];
+            pdu[0] = 0x0F;                              
+            pdu[1] = (byte)(startAddress >> 8);
+            pdu[2] = (byte)(startAddress & 0xFF);
+            pdu[3] = (byte)(values.Length >> 8);
+            pdu[4] = (byte)(values.Length & 0xFF);
+            pdu[5] = byteCount;
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (values[i])
+                {
+                    pdu[6 + (i / 8)] |= (byte)(1 << (i % 8));
+                }
+            }
+
+            byte[] response = await SendPduAsync(unitId, pdu, onSending, ct);
+        }
+        public async Task<ushort[]> ReadInputRegistersAsync(byte unitId, ushort startAddress, ushort quantity, Action<byte[]>? onSending = null, CancellationToken ct = default)
+        {
+            byte[] pdu = new byte[5];
+            pdu[0] = 0x04; //FC04
+            pdu[1] = (byte)(startAddress >> 8);
+            pdu[2] = (byte)(startAddress & 0xFF);
+            pdu[3] = (byte)(quantity >> 8);
+            pdu[4] = (byte)(quantity & 0xFF);
+
+            byte[] response = await SendPduAsync(unitId, pdu, onSending, ct); //헤더 붙혀서 보내기
+
+            ushort[] registers = new ushort[quantity];
+            for (int i = 0; i < quantity; i++)
+            {
+                int idx = 9 + i * 2;
+                registers[i] = (ushort)((response[idx] << 8) | response[idx + 1]);
+            }
+            return registers;
+        }
+        public async Task<bool[]> ReadDiscreteInputsAsync(byte unitId, ushort startAdress, ushort quantity, Action<byte[]>? onSending = null, CancellationToken ct = default)
+        {
+            byte[] pdu = new byte[5];
+            pdu[0] = 0x02; //FC01
+            pdu[1] = (byte)(startAdress >> 8);
+            pdu[2] = (byte)(startAdress & 0xFF);
+            pdu[3] = (byte)(quantity >> 8);
+            pdu[4] = (byte)(quantity & 0xFF);
+
+            byte[] response = await SendPduAsync(unitId, pdu, onSending, ct);
+
+            bool[] coils = new bool[quantity];
+            for (int i = 0; i < quantity; i++)
+            {
+                coils[i] = (response[9 + (i / 8)] & (1 << (i % 8))) != 0;
+            }
+            return coils;
+        }
+
     }
 }

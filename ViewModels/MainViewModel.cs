@@ -11,7 +11,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using DTools_WPF.Communication;
-
+using DTools_WPF.Protocols;
 namespace DTools_WPF.ViewModels
 {
     internal class MainViewModel : ViewModelBase, IDisposable
@@ -19,6 +19,8 @@ namespace DTools_WPF.ViewModels
         private readonly SerialCommunication _serial = new();
         private readonly UdpCommunication _udp = new();
         private readonly TcpCommunication _tcp = new();
+
+        private readonly ModbusTCPClient _modbusTcp;
         private readonly Dispatcher _dispatcher;
         private readonly DispatcherTimer _autoSendTimer = new();
         private readonly DispatcherTimer _txLedTimer = new();
@@ -33,7 +35,9 @@ namespace DTools_WPF.ViewModels
         public event Action? LogCleared;
         public Func<string?>? RequestSaveLogPath { get; set; }
         public Func<int, Parity, StopBits, (int DataBits, Parity Parity, StopBits StopBits)?>? RequestSerialSettings { get; set; }
-        public Func<byte, int, (byte UnitId, int TimeoutMs)?>? RequestModbusSettings { get; set; }
+        public Action<byte, int>? RequestModbusSettings { get; set; }
+
+
 
         #region Communication Mode
         private bool _isSerialMode = true;
@@ -213,6 +217,44 @@ namespace DTools_WPF.ViewModels
             get => _modbusTimeoutMs;
             set => SetProperty(ref _modbusTimeoutMs, value);
         }
+
+        private string _modbusStartAddress = "0";
+        public string ModbusStartAddress
+        {
+            get => _modbusStartAddress;
+            set => SetProperty(ref _modbusStartAddress, value);
+        }
+
+        private string _modbusQuantity = "4";
+        public string ModbusQuantity
+        {
+            get => _modbusQuantity;
+            set => SetProperty(ref _modbusQuantity, value);
+        }
+
+        private int _selectedMasterAreaIndex = 3; // 기본: Holding Registers
+        public int SelectedMasterAreaIndex
+        {
+            get => _selectedMasterAreaIndex;
+            set => SetProperty(ref _selectedMasterAreaIndex, value);
+        }
+
+        private bool _isModbusSlaveEnabled;
+        public bool IsModbusSlaveEnabled
+        {
+            get => _isModbusSlaveEnabled;
+            set => SetProperty(ref _isModbusSlaveEnabled, value);
+        }
+
+        public ObservableCollection<ModbusBitItem> MasterCoils { get; } = new();
+        public ObservableCollection<ModbusBitItem> MasterDiscreteInputs { get; } = new();
+        public ObservableCollection<ModbusRegisterItem> MasterInputRegisters { get; } = new();
+        public ObservableCollection<ModbusRegisterItem> MasterHoldingRegisters { get; } = new();
+
+        public ObservableCollection<ModbusBitItem> SlaveCoils { get; } = new();
+        public ObservableCollection<ModbusBitItem> SlaveDiscreteInputs { get; } = new();
+        public ObservableCollection<ModbusRegisterItem> SlaveInputRegisters { get; } = new();
+        public ObservableCollection<ModbusRegisterItem> SlaveHoldingRegisters { get; } = new();
         #endregion
 
         #region Send Properties
@@ -436,12 +478,20 @@ namespace DTools_WPF.ViewModels
         public ICommand ClearSendCommand { get; }
         public ICommand ClearLogCommand { get; }
         public ICommand AdjustNumberCommand { get; }
+
+        //ModbusSettingsWindow
+        public ICommand ApplyModbusSettingsCommand { get; }
+
+        public ICommand ModbusReadCommand { get; }
+        public ICommand ModbusWriteCommand { get; }
         #endregion
 
         public MainViewModel()
         {
             _dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
             _activeComm = _serial;
+
+            _modbusTcp = new ModbusTCPClient(_tcp);
 
             RefreshPortsCommand = new RelayCommand(RefreshSerialPorts);
             ToggleSerialCommand = new AsyncRelayCommand(ToggleSerialAsync);
@@ -454,6 +504,16 @@ namespace DTools_WPF.ViewModels
             ClearSendCommand = new RelayCommand(() => SendText = string.Empty);
             ClearLogCommand = new RelayCommand(ClearLog);
             AdjustNumberCommand = new RelayCommand(AdjustNumber);
+
+            //ModbusSettingsWindow
+            ApplyModbusSettingsCommand = new RelayCommand(() =>
+            {
+                _modbusTcp.Timeout = TimeSpan.FromMilliseconds(ModbusTimeoutMs);
+                StatusMessage = $"Modbus 설정 적용됨 (Unit ID: {ModbusUnitId}, Timeout: {ModbusTimeoutMs}ms)";
+            });
+            ModbusReadCommand = new AsyncRelayCommand(ModbusReadAsync);
+            ModbusWriteCommand = new AsyncRelayCommand(ModbusWriteAsync);
+
 
             HookCommunicationEvents();
             RefreshSerialPorts();
@@ -682,12 +742,7 @@ namespace DTools_WPF.ViewModels
 
         private void OpenModbusSettings()
         {
-            var result = RequestModbusSettings?.Invoke(ModbusUnitId, ModbusTimeoutMs);
-            if (result.HasValue)
-            {
-                ModbusUnitId = result.Value.UnitId;
-                ModbusTimeoutMs = result.Value.TimeoutMs;
-            }
+            RequestModbusSettings?.Invoke(ModbusUnitId, ModbusTimeoutMs);
         }
 
         private async Task ToggleUdpAsync()
@@ -798,8 +853,30 @@ namespace DTools_WPF.ViewModels
             {
                 return;
             }
-
             StatusMessage = string.Empty;
+
+            if (IsModbusTcpActive)
+            {
+                _modbusTcp.Timeout = TimeSpan.FromMilliseconds(ModbusTimeoutMs);
+                try
+                {
+                    await _modbusTcp.SendPduAsync(ModbusUnitId, payload, request => RunOnUi(() =>
+                    {
+                        FlashTxLed();
+                        AppendLog("TX", FormatPayload(request), Brushes.Red);
+                    }));
+                }
+                catch (TimeoutException)
+                {
+                    StatusMessage = $"Modbus 응답 타임아웃 ({ModbusTimeoutMs} ms)";
+                }
+                catch (Exception ex)
+                {
+                    StatusMessage = $"Modbus 오류: {ex.Message}";
+                }
+                return;
+            }
+
             await _activeComm.SendAsync(payload);
 
             FlashTxLed();
@@ -1079,6 +1156,133 @@ namespace DTools_WPF.ViewModels
                 _udp.Dispose();
                 _tcp.Dispose();
             });
+        }
+
+        private void LogModbusTx(byte[] request)
+        {
+            RunOnUi(() =>
+            {
+                FlashTxLed();
+                AppendLog("TX", FormatPayload(request), Brushes.Red);
+            });
+        }
+
+        private async Task ModbusReadAsync()
+        {
+            if (!ushort.TryParse(ModbusStartAddress, out ushort startAddr) ||
+                !ushort.TryParse(ModbusQuantity, out ushort qty) || qty < 1)
+            {
+                StatusMessage = "Start Addr와 Qty를 올바른 숫자로 입력하세요.";
+                return;
+            }
+            try
+            {
+                switch (SelectedMasterAreaIndex)
+                {
+                    case 0: // Coil Outputs (FC01)
+                        bool[] coils = await _modbusTcp.ReadCoilsAsync(ModbusUnitId, startAddr, qty, LogModbusTx);
+                        MasterCoils.Clear();
+                        for (int i = 0; i < coils.Length; i++)
+                            MasterCoils.Add(new ModbusBitItem(startAddr + i, 1, coils[i]));
+                        break;
+
+                    case 1: // Digital Inputs (FC02)
+                        bool[] inputs = await _modbusTcp.ReadDiscreteInputsAsync(ModbusUnitId, startAddr, qty, LogModbusTx);
+                        MasterDiscreteInputs.Clear();
+                        for (int i = 0; i < inputs.Length; i++)
+                            MasterDiscreteInputs.Add(new ModbusBitItem(startAddr + i, 10001, inputs[i]));
+                        break;
+
+                    case 2: // Analogue Inputs (FC04)
+                        ushort[] inputRegs = await _modbusTcp.ReadInputRegistersAsync(ModbusUnitId, startAddr, qty, LogModbusTx);
+                        MasterInputRegisters.Clear();
+                        for (int i = 0; i < inputRegs.Length; i++)
+                            MasterInputRegisters.Add(new ModbusRegisterItem(startAddr + i, 30001, inputRegs[i]));
+                        break;
+
+                    case 3: // Holding Registers (FC03)
+                        ushort[] holdingRegs = await _modbusTcp.ReadHoldingRegistersAsync(ModbusUnitId, startAddr, qty, LogModbusTx);
+                        MasterHoldingRegisters.Clear();
+                        for (int i = 0; i < holdingRegs.Length; i++)
+                            MasterHoldingRegisters.Add(new ModbusRegisterItem(startAddr + i, 40001, holdingRegs[i]));
+                        break;
+                }
+            }
+            catch (TimeoutException)
+            {
+                StatusMessage = $"Modbus 응답 타임아웃 ({ModbusTimeoutMs} ms)";
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Modbus 오류: {ex.Message}";
+            }
+        }
+        private async Task ModbusWriteAsync()
+        {
+            if (!ushort.TryParse(ModbusStartAddress, out ushort startAddr))
+            {
+                StatusMessage = "Start Addr를 올바른 숫자로 입력하세요.";
+                return;
+            }
+
+            StatusMessage = string.Empty;
+            try
+            {
+                switch (SelectedMasterAreaIndex)
+                {
+                    case 0: // Coil Outputs (FC05 / FC15)
+                        bool[] coilValues = MasterCoils.Select(x => x.IsOn).ToArray();
+                        if (coilValues.Length == 0)
+                        {
+                            StatusMessage = "먼저 Read로 Coil 목록을 불러오세요.";
+                            return;
+                        }
+                        if (coilValues.Length == 1)
+                        {
+                            await _modbusTcp.WriteSingleCoilsAsync(ModbusUnitId, startAddr, coilValues[0], LogModbusTx);
+                        }
+                        else
+                        {
+                            await _modbusTcp.WriteMultipleCoilsAsync(ModbusUnitId, startAddr, coilValues, LogModbusTx);
+                        }
+                        StatusMessage = $"Coil 쓰기 완료 ({coilValues.Length}개)";
+                        break;
+
+                    case 1: // Digital Inputs (읽기 전용)
+                        StatusMessage = "Digital Inputs는 읽기 전용입니다.";
+                        break;
+
+                    case 2: // Analogue Inputs (읽기 전용)
+                        StatusMessage = "Analogue Inputs는 읽기 전용입니다.";
+                        break;
+
+                    case 3: // Holding Registers (FC06 / FC16)
+                        ushort[] regValues = MasterHoldingRegisters.Select(x => x.Value).ToArray();
+                        if (regValues.Length == 0)
+                        {
+                            StatusMessage = "먼저 Read로 Holding Register 목록을 불러오세요.";
+                            return;
+                        }
+                        if (regValues.Length == 1)
+                        {
+                            await _modbusTcp.WriteSingleHoldingRegisterAsync(ModbusUnitId, startAddr, regValues[0], LogModbusTx);
+                        }
+                        else
+                        {
+                            await _modbusTcp.WriteMultipleHoldingRegistersAsync(ModbusUnitId, startAddr, regValues, LogModbusTx);
+                        }
+                        StatusMessage = $"Holding Register 쓰기 완료 ({regValues.Length}개)";
+                        break;
+                }
+            }
+            catch (TimeoutException)
+            {
+                StatusMessage = $"Modbus 응답 타임아웃 ({ModbusTimeoutMs} ms)";
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Modbus 오류: {ex.Message}";
+            }
         }
     }
 }
