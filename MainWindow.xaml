@@ -28,6 +28,7 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="0,0,10,0"/>
         </Style>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
     </Window.Resources>
     <Grid Margin="8">
         <Grid.RowDefinitions>
@@ -153,16 +154,26 @@
                             Content="{Binding TcpListenButtonText}"
                             Command="{Binding ToggleTcpListenCommand}"/>
 
-                    <!-- Modbus TCP Settings 버튼 -->
+                    <!-- Modbus TCP 모드 선택 + Settings 버튼 -->
+                    <CheckBox Grid.Row="2" Grid.Column="0" Content="Modbus TCP" Margin="0"
+                              IsChecked="{Binding IsModbusTcpMode}"/>
                     <Button Grid.Row="2" Grid.Column="2"
                             Content="Settings"
+                            IsEnabled="{Binding IsModbusTcpMode}"
                             Command="{Binding OpenModbusSettingsCommand}"/>
                 </Grid>
             </GroupBox>
         </Grid>
 
-        <!-- 중단 전송 영역 (Send) -->
-        <GroupBox Grid.Row="1" Header="Send" Margin="0,0,0,6" Padding="6">
+        <!-- 중단 전송 영역 (Send / Modbus TCP) -->
+        <GroupBox Grid.Row="1" Margin="0,0,0,6" Padding="6">
+            <GroupBox.Header>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Send" FontWeight="SemiBold"/>
+                    <TextBlock Text="  [Modbus TCP]" Foreground="#0066CC" FontWeight="SemiBold"
+                               Visibility="{Binding IsModbusTcpActive, Converter={StaticResource BoolToVisibility}}"/>
+                </StackPanel>
+            </GroupBox.Header>
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -207,7 +218,7 @@
                 <Button Grid.Row="0" Grid.Column="1" Content="Clear" Width="75" Margin="0,0,0,4"
                         Command="{Binding ClearSendCommand}"/>
 
-                <!-- Row 1: 전송할 데이터 입력 칸 -->
+                <!-- Row 1: 전송할 데이터 입력 칸 (Modbus TCP 체크 시 PDU 입력) -->
                 <TextBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
                          Height="55" Margin="0,0,0,4"
                          AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"

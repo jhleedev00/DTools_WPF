@@ -5,7 +5,6 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using DTools_WPF.ViewModels;
 using Microsoft.Win32;
-
 namespace DTools_WPF
 {
     public partial class MainWindow : Window

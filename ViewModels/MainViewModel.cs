@@ -44,6 +44,7 @@ namespace DTools_WPF.ViewModels
             {
                 if (SetProperty(ref _isSerialMode, value) && value)
                 {
+                    OnPropertyChanged(nameof(IsModbusTcpActive));
                     _ = SwitchModeAsync(_serial);
                 }
             }
@@ -57,6 +58,7 @@ namespace DTools_WPF.ViewModels
             {
                 if (SetProperty(ref _isUdpMode, value) && value)
                 {
+                    OnPropertyChanged(nameof(IsModbusTcpActive));
                     _ = SwitchModeAsync(_udp);
                 }
             }
@@ -70,6 +72,7 @@ namespace DTools_WPF.ViewModels
             {
                 if (SetProperty(ref _isTcpMode, value) && value)
                 {
+                    OnPropertyChanged(nameof(IsModbusTcpActive));
                     _ = SwitchModeAsync(_tcp);
                 }
             }
@@ -181,6 +184,21 @@ namespace DTools_WPF.ViewModels
             get => _tcpListenButtonText;
             set => SetProperty(ref _tcpListenButtonText, value);
         }
+
+        private bool _isModbusTcpMode;
+        public bool IsModbusTcpMode
+        {
+            get => _isModbusTcpMode;
+            set
+            {
+                if (SetProperty(ref _isModbusTcpMode, value))
+                {
+                    OnPropertyChanged(nameof(IsModbusTcpActive));
+                }
+            }
+        }
+
+        public bool IsModbusTcpActive => IsTcpMode && IsModbusTcpMode;
 
         private byte _modbusUnitId = 1;
         public byte ModbusUnitId
@@ -533,6 +551,8 @@ namespace DTools_WPF.ViewModels
 
         private async Task SwitchModeAsync(ICommunication newComm)
         {
+            OnPropertyChanged(nameof(IsModbusTcpActive));
+
             if (ReferenceEquals(_activeComm, newComm))
             {
                 return;

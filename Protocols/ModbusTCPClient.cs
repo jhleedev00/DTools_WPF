@@ -1,42 +1,44 @@
-﻿using DTools_WPF.Communication;
-using System;
-using System.Buffers.Binary;
+﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Text;
-using System.Windows;
-
-
-
-
+using System.Threading;
+using System.Threading.Tasks;
+using DTools_WPF.Communication;
 
 namespace DTools_WPF.Protocols
 {
     internal class ModbusTCPClient
     {
         private readonly TcpCommunication _tcp;
-
         private readonly object _rxLock = new();
         private readonly List<byte> _rxBuffer = new();
+        private readonly SemaphoreSlim _requestLock = new(1, 1);
+        private readonly ConcurrentDictionary<ushort, TaskCompletionSource<byte[]>> _pending = new();
+
+        private int _txIdCounter;
+
+        public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(2);
 
         public ModbusTCPClient(TcpCommunication tcp)
         {
             _tcp = tcp ?? throw new ArgumentNullException(nameof(tcp));
             _tcp.DataReceived += OnDataReceived;
-
         }
-        private static byte[] BuildReadHoldingRegistersRequest(ushort transactionId, byte unitId, ushort startAddress, ushort quantity)
+        private static byte[] BuildFrame(ushort transactionId, byte unitId, byte[] pdu)
         {
-            byte[] request = new byte[12];
+            ushort length = (ushort)(1 + pdu.Length); // Unit ID(1B) + PDU
+            byte[] frame = new byte[7 + pdu.Length];
 
-            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(0, 2), transactionId); // TxID
-            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(2, 2), 0); // Protocol ID = 0
-            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(4, 2), 6); // Length = 6
-            request[6] = unitId;                                                        // Unit ID (1B)
-            request[7] = 0x03;                                                          // FC03 (1B)
-            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(8, 2), startAddress);  // 시작 주소 (2B)
-            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(10, 2), quantity);     // 읽을 개수 (2B)
+            frame[0] = (byte)(transactionId >> 8);    // TxID High
+            frame[1] = (byte)(transactionId & 0xFF);  // TxID Low
+            frame[2] = 0x00;                          // Protocol ID High = 0
+            frame[3] = 0x00;                          // Protocol ID Low  = 0
+            frame[4] = (byte)(length >> 8);           // Length High
+            frame[5] = (byte)(length & 0xFF);         // Length Low
+            frame[6] = unitId;                        // Unit ID (1B)
 
-            return request;
+            Buffer.BlockCopy(pdu, 0, frame, 7, pdu.Length); // PDU 복사
+            return frame;
         }
 
         private void OnDataReceived(byte[] data)
@@ -71,7 +73,44 @@ namespace DTools_WPF.Protocols
 
             foreach (byte[] frame in frames)
             {
-                // Step 3에서 여기에 TxID 매칭을 넣을 예정!
+                ushort txId = (ushort)((frame[0] << 8) | frame[1]);
+                if (_pending.TryRemove(txId, out var tcs))
+                {
+                    tcs.TrySetResult(frame);
+                }
+            }
+        }
+
+        public async Task<(byte[] Request, byte[] Response)> SendPduAsync(
+            byte unitId,
+            byte[] pdu,
+            Action<byte[]>? onSending = null,
+            CancellationToken ct = default)
+        {
+            await _requestLock.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                ushort txId = (ushort)Interlocked.Increment(ref _txIdCounter);
+                byte[] request = BuildFrame(txId, unitId, pdu);
+
+                var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _pending[txId] = tcs;
+
+                try
+                {
+                    onSending?.Invoke(request);
+                    await _tcp.SendAsync(request, ct).ConfigureAwait(false);
+                    byte[] response = await tcs.Task.WaitAsync(Timeout, ct).ConfigureAwait(false);
+                    return (request, response);
+                }
+                finally
+                {
+                    _pending.TryRemove(txId, out _);
+                }
+            }
+            finally
+            {
+                _requestLock.Release();
             }
         }
     }
